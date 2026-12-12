@@ -1,12 +1,12 @@
-import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop17';
-import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop17';
-import { SerialConsole } from '/lib/console.js?v=openhop17';
-import { commandReference } from './commands.js?v=openhop17';
-import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop17';
-import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop17';
-import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop17';
-import { serialAPI, serialSupported } from './serial.js?v=openhop17';
-import { isIframe, logoFile } from './site.js?v=openhop17';
+import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop18';
+import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop18';
+import { SerialConsole } from '/lib/console.js?v=openhop18';
+import { commandReference } from './commands.js?v=openhop18';
+import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop18';
+import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop18';
+import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop18';
+import { serialAPI, serialSupported } from './serial.js?v=openhop18';
+import { isIframe, logoFile } from './site.js?v=openhop18';
 
 const WEB_SERIAL_UNSUPPORTED = "Your browser doesn't support Web Serial API. Please use Chrome or Edge on Desktop";
 

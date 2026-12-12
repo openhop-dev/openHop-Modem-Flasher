@@ -67,7 +67,7 @@ test('P4 catalogue has one entry per physical board with both silicon alternativ
     assert.deepEqual(devices[0].firmware[0].silicon,policy(board));
   }
 });
-test('P4 app detects v3.2 before downloads and writes only the production factory at zero', async () => {
+test('P4 app detects v3.2 before downloads and writes only its matching factory at zero', async () => {
   const {app,io,production}=appFor();
   const run=app.flashDevice();
   assert.deepEqual(io.events,['chooser']);
@@ -80,7 +80,7 @@ test('P4 app detects v3.2 before downloads and writes only the production factor
   assert.equal(hash(io.writes[0].fileArray[0].data),production.metadata.factory.sha256);
   assert.ok(io.events.includes('identify') && io.events.indexOf('identify')<io.events.indexOf('fetch'));
   assert.ok(io.requests.every(url => url.includes('/v1.4.0/firmware/ethermesh_1w_v3/')));
-  assert.match(app.flashing.target,/ESP32-P4 v3\.2.*production firmware/);
+  assert.match(app.flashing.target,/ESP32-P4 v3\.2.*v3\.1–v3\.99 firmware/);
   assert.ok(io.events.indexOf('closed')>io.events.indexOf('write'));
 });
 
@@ -115,7 +115,7 @@ for(const [label,change,reason] of [
   ['failed detection',io => {io.detect=async () => {throw Error('identification failed');};},/Could not determine/],
   ['wrong chip',io => {io.family='ESP32-S3';},/requires ESP32-P4/],
   ['missing matching release',io => {delete io.responses[`${base}/ethermesh_1w_v3/firmware.json`];},/unavailable/],
-  ['missing production image',io => {delete io.responses[`${base}/ethermesh_1w_v3/firmware.factory.bin`];},/unavailable/],
+  ['missing v3.1-v3.99 image',io => {delete io.responses[`${base}/ethermesh_1w_v3/firmware.factory.bin`];},/unavailable/],
   ['metadata checksum mismatch',io => {io.responses[`${base}/ethermesh_1w_v3/firmware.json`]+=' ';},/SHA-256 mismatch/],
 ]) {
   test(`P4 ${label} cannot erase/write or fall back`,async t => {
@@ -199,7 +199,7 @@ test('P4 chooser, identification and downloads retain one frozen busy transactio
   assert.equal(io.writes.length,0);
   detection.resolve(302);
   await downloading.promise;
-  assert.match(app.flashing.target,/EtherMesh-1W production/);
+  assert.match(app.flashing.target,/EtherMesh-1W v3\.1–v3\.99/);
   app.stepBack(); app.selectFirmware(null); await app.retry(); listeners.popstate();
   assert.equal(app.flashing.busy,true);
   assert.equal(io.writes.length,0);

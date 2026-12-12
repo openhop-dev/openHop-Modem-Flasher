@@ -7,24 +7,28 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {firmwareFixture,hash} from './p4-fixtures.mjs';
 const script=new URL('../scripts/check-p4-candidates.mjs',import.meta.url);
-const boards=['esp32_p4_nano','ethermesh_1w'];
+const config=JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'));
+const profiles=config.device.flatMap(device => device.firmware.flatMap(firmware =>
+  firmware.silicon ? firmware.silicon.profiles.map(profile => ({board:firmware.silicon.boardId,...profile})) : []));
 function run(...args) {
   return spawnSync(process.execPath,[script.pathname,...args],{encoding:'utf8',timeout:60000,maxBuffer:2*1024*1024});
 }
 
-test('four-candidate driver has a bounded caller-supplied-root interface',() => {
+test('P4 candidate driver has a bounded caller-supplied-root interface',() => {
   assert.equal(existsSync(script),true,'provide scripts/check-p4-candidates.mjs');
   const result=run();
   assert.equal(result.status,1);
   assert.match(result.stderr,/Usage:.*check-p4-candidates\.mjs.*candidate-root/);
 });
 
-test('four-candidate driver exercises catalogue/custom factory/app admission and rejects altered or incomplete inputs',async () => {
+test('five-candidate driver exercises catalogue/custom factory/app admission and rejects altered or incomplete inputs',async () => {
   assert.equal(existsSync(script),true,'driver must exist before exercising synthetic inputs');
-  const root=await mkdtemp(join(process.env.TMPDIR??'/home/yellowcooln/.hermes/cache/scratch','flasher-four-synthetic-'));
+  const root=await mkdtemp(join(process.env.TMPDIR??'/home/yellowcooln/.hermes/cache/scratch','flasher-five-synthetic-'));
   try {
-    for(const board of boards) for(const production of [false,true]) {
-      const f=firmwareFixture(board,production), folder=join(root,f.metadata.environment);
+    for(const profile of profiles) {
+      const f=firmwareFixture(profile.board,profile.profile==='v3');
+      f.metadata.environment=profile.environment;
+      const folder=join(root,profile.environment);
       await mkdir(folder);
       const files={...f.bytes,'firmware.factory.bin':f.factory,'firmware.json':JSON.stringify(f.metadata)+'\n'};
       const sums=Object.entries(files).map(([name,body]) => `${hash(body)}  ${name}`).join('\n')+'\n';
@@ -33,12 +37,13 @@ test('four-candidate driver exercises catalogue/custom factory/app admission and
     const result=run(root);
     assert.equal(result.status,0,result.stderr||result.stdout);
     const report=JSON.parse(result.stdout);
-    assert.equal(report.candidateCount,4);
-    assert.equal(report.admissions.length,16);
+    assert.equal(report.candidateCount,5);
+    assert.equal(report.admissions.length,20);
     assert.equal(report.hardwareAccess,false);
     assert.match(report.installedReadBoundary,/simulated.*factory bytes/i);
-    assert.match(report.releaseDiscoveryBoundary,/simulated.*v1\.4\.2.*not.*published/i);
-    assert.deepEqual(report.environments.map(e => e.environment).toSorted(),boards.flatMap(b => [b,`${b}_v3`]).toSorted());
+    assert.match(report.releaseDiscoveryBoundary,/simulated.*v1\.5\.0.*not.*published/i);
+    assert.deepEqual(report.environments.map(e => e.environment).toSorted(),
+      ['esp32_p4_nano','esp32_p4_nano_v3','ethermesh_1w','ethermesh_1w_v3','ethermesh_duo'].toSorted());
     for(const env of report.environments) {
       const admissions=report.admissions.filter(a => a.environment===env.environment);
       assert.deepEqual(admissions.map(a => `${a.path}/${a.mode}`).toSorted(),

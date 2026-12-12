@@ -22,7 +22,7 @@ function validateMetadata(m,t) {
   rejectUnless(idf && typeof fw.idf_package === 'string' && fw.idf_package.match(/\d+\.\d+\.\d+/)?.[0] === idf, 'SDK package/application version mismatch');
   const [major,minor,patch]=idf.split('.').map(Number);
   const fixed=(major === 5 && (minor > 5 || (minor === 5 && patch >= 5))) || major > 6 || (major === 6 && (minor > 0 || patch >= 1));
-  rejectUnless(t.profile !== 'v3' || fixed, 'production firmware requires an AR2026-004 patched SDK');
+  rejectUnless(t.profile !== 'v3' || fixed, 'P4 v3.1–v3.99 firmware requires an AR2026-004 patched SDK');
   rejectUnless(fw.sdkconfig?.CONFIG_ESP_REV_MIN_FULL === String(t.minRevision) &&
     fw.sdkconfig?.CONFIG_ESP_REV_MAX_FULL === String(t.maxRevision), 'resolved SDK revision limits mismatch');
   rejectUnless(parts && Object.keys(parts).length === Object.keys(OFFSETS).length, 'incomplete component set');
@@ -177,7 +177,11 @@ export async function admitP4Image(metadata,target,blob,{wipe,loader}) {
   }
   return [{data:blob,address:expected.offset}];
 }
-const BOARD_NAMES={ethermesh_1w:'EtherMesh-1W',esp32_p4_nano:'ESP32-P4 Nano'};
+const BOARDS={
+  ethermesh_1w:{name:'EtherMesh-1W',environments:{pre_v3:'ethermesh_1w',v3:'ethermesh_1w_v3'}},
+  esp32_p4_nano:{name:'ESP32-P4 Nano',environments:{pre_v3:'esp32_p4_nano',v3:'esp32_p4_nano_v3'}},
+  ethermesh_duo:{name:'EtherMesh-Duo',environments:{v3:'ethermesh_duo'}},
+};
 
 export async function loadCustomP4Bundle(loader,file,metadataFile,{onTarget,onVerify}={}) {
   rejectUnless(metadataFile && metadataFile.size > 0 && metadataFile.size <= 64*1024,
@@ -185,13 +189,14 @@ export async function loadCustomP4Bundle(loader,file,metadataFile,{onTarget,onVe
   let metadata;
   try { metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await metadataFile.arrayBuffer())); }
   catch { rejectUnless(false,'invalid custom firmware.json'); }
-  rejectUnless(Object.hasOwn(BOARD_NAMES,metadata?.board_id),'unknown custom P4 board identity');
-  const policy={boardId:metadata.board_id,profiles:Object.entries(PROFILES).map(([profile,p]) => ({
-    profile,environment:`${metadata.board_id}${profile === 'v3' ? '_v3' : ''}`,minRevision:p.minRevision,maxRevision:p.maxRevision,
+  const board=typeof metadata?.board_id === 'string' && Object.hasOwn(BOARDS,metadata.board_id) ? BOARDS[metadata.board_id] : null;
+  rejectUnless(board,'unknown custom P4 board identity');
+  const policy={boardId:metadata.board_id,profiles:Object.entries(board.environments).map(([profile,environment]) => ({
+    profile,environment,minRevision:PROFILES[profile].minRevision,maxRevision:PROFILES[profile].maxRevision,
   }))};
   const target=await selectP4Profile(loader,policy);
   validateMetadata(metadata,target);
-  onTarget?.(target,BOARD_NAMES[target.boardId]);
+  onTarget?.(target,board.name);
   rejectUnless(file?.size > 0 && file.size <= FLASH_SIZE,'invalid custom BIN size');
   const digest=await sha256(await file.arrayBuffer());
   const factory=file.size === metadata.factory.size && digest === metadata.factory.sha256;
@@ -199,20 +204,21 @@ export async function loadCustomP4Bundle(loader,file,metadataFile,{onTarget,onVe
   rejectUnless(factory !== application,'custom BIN does not match the metadata factory or application SHA-256');
   onVerify?.();
   const images=await admitP4Image(metadata,target,file,{wipe:factory,loader});
-  return {images,eraseAll:factory,target,boardName:BOARD_NAMES[target.boardId]};
+  return {images,eraseAll:factory,target,boardName:board.name};
 }
 
 const PROFILES = {
-  pre_v3:{chipVariant:'esp32p4_es', minRevision:1, maxRevision:199, label:'legacy firmware'},
-  v3:{chipVariant:'esp32p4', minRevision:301, maxRevision:399, label:'production firmware'},
+  pre_v3:{chipVariant:'esp32p4_es', minRevision:1, maxRevision:199, label:'v0.1–v1.99 firmware'},
+  v3:{chipVariant:'esp32p4', minRevision:301, maxRevision:399, label:'v3.1–v3.99 firmware'},
 };
 
 export async function selectP4Profile(loader, policy) {
-  if(!['ethermesh_1w','esp32_p4_nano'].includes(policy?.boardId) ||
-      !Array.isArray(policy.profiles) || policy.profiles.length !== 2 ||
-      new Set(policy.profiles.map(p => p?.profile)).size !== 2 ||
-      !policy.profiles.every(p => p && Object.hasOwn(PROFILES, p.profile) &&
-        p.environment === `${policy.boardId}${p.profile === 'v3' ? '_v3' : ''}` &&
+  const board=typeof policy?.boardId === 'string' && Object.hasOwn(BOARDS,policy.boardId) ? BOARDS[policy.boardId] : null;
+  const count=board ? Object.keys(board.environments).length : 0;
+  if(!board || !Array.isArray(policy.profiles) || policy.profiles.length !== count ||
+      new Set(policy.profiles.map(p => p?.profile)).size !== count ||
+      !policy.profiles.every(p => p && Object.hasOwn(board.environments, p.profile) &&
+        p.environment === board.environments[p.profile] &&
         p.minRevision === PROFILES[p.profile].minRevision && p.maxRevision === PROFILES[p.profile].maxRevision)) {
     throw new Error('Invalid P4 silicon profile configuration. No flash was written.');
   }

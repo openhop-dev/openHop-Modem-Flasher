@@ -142,3 +142,23 @@ test('real history restores back/forward selections and locks popstate during a 
   assert.equal(app.selected.version, 'v1.4.0');
   assert.equal(app.flashing.active, true);
 });
+
+test('Duo direct link restores the canonical v1.5.0 selection on fresh load and reload',async () => {
+  const path='/ethermesh-duo/openhop-modem/v1.5.0';
+  for(let load=0;load<2;load++) {
+    const {app,redirects}=await startup(path,'',['v1.5.0','v1.4.2']);
+    assert.deepEqual(redirects,[]);
+    assert.equal(location.pathname,path);
+    assert.equal(app.selected.device.name,'EtherMesh-Duo');
+    assert.equal(app.selected.version,'v1.5.0');
+    assert.deepEqual(app.selected.firmware.silicon.profiles.map(p => p.environment),['ethermesh_duo']);
+    assert.ok(app.currentVersion.value.files.every(file => file.name.startsWith('ethermesh_duo/')));
+    assert.deepEqual(app.downloads.value,[],'P4 downloads require revision admission, not a guessed BIN');
+  }
+});
+test('Duo cannot restore an older missing release or a branch build',async () => {
+  const {app}=await startup('/ethermesh-duo/openhop-modem/v1.4.2','',['v1.4.2','main']);
+  assert.equal(location.pathname,'/');
+  assert.equal(app.selected.device,null);
+  assert.ok(!app.config.device.some(d => d.name==='EtherMesh-Duo'));
+});

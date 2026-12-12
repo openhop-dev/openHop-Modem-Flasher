@@ -2,7 +2,7 @@
 const useUsbPolyfill = /Android/i.test(navigator.userAgent) && 'usb' in navigator;
 
 export const serialAPI = useUsbPolyfill
-  ? (await import('/lib/polyfill/serial.js?v=openhop17')).serial
+  ? (await import('/lib/polyfill/serial.js?v=openhop18')).serial
   : navigator.serial;
 
 export const serialSupported = Boolean(serialAPI);

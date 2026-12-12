@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline four-candidate acceptance through the production catalogue + app caller.
+// Offline configured-P4 acceptance through the actual catalogue + app caller.
 // No public release, physical device, serial port, erase, reset or RF is exercised.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -7,7 +7,8 @@ import {open,readFile,realpath} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {appHarness,boundedFlash,baseline,candidateTag} from '../tests/p4-harness.mjs';
 
-const boards=['esp32_p4_nano','ethermesh_1w'];
+const profiles=baseline.device.flatMap(device => device.firmware.flatMap(firmware =>
+  firmware.silicon ? firmware.silicon.profiles.map(profile => ({board:firmware.silicon.boardId,...profile})) : []));
 const componentNames=['bootloader.bin','partitions.bin','boot_app0.bin','firmware.bin'];
 const digest=bytes => createHash('sha256').update(bytes).digest('hex');
 const maxFlash=16*1024*1024;
@@ -28,8 +29,7 @@ async function boundedRead(path,limit) {
   }
   finally {await file.close();}
 }
-async function readCandidate(root,board,production) {
-  const environment=board+(production?'_v3':'');
+async function readCandidate(root,{board,environment,profile,minRevision}) {
   const files={};
   for(const name of ['firmware.json','SHA256SUMS.txt','firmware.factory.bin',...componentNames]) {
     const limit=name==='firmware.json'?64*1024:name==='SHA256SUMS.txt'?16*1024:maxFlash;
@@ -56,7 +56,8 @@ async function readCandidate(root,board,production) {
     assert.equal(digest(files['firmware.factory.bin'].subarray(part.offset,part.offset+part.size)),part.sha256,
       `${environment}/${name}: factory slice mismatch`);
   }
-  return {board,environment,revision:production?302:100,metadata,files};
+  assert.equal(metadata.silicon.profile,profile,`${environment}: configured silicon profile`);
+  return {board,environment,revision:minRevision>=301?302:100,metadata,files};
 }
 async function checkAdmission(candidate,assets,path,mode) {
   const factory=mode==='factory', custom=path==='custom';
@@ -90,7 +91,8 @@ async function checkAdmission(candidate,assets,path,mode) {
   if(custom) {
     assert.deepEqual(io.requests,[],`${label}: custom must not fetch releases/assets`);
     assert.equal(io.confirmations.length,1,`${label}: physical-board confirmation`);
-    const name=candidate.board==='ethermesh_1w'?'EtherMesh-1W':'ESP32-P4 Nano';
+    const name=baseline.device.find(device => device.firmware.some(firmware => firmware.silicon?.boardId===candidate.board))?.name;
+    assert.ok(name,`${label}: configured physical-board name`);
     assert.ok(io.confirmations[0].includes(name),`${label}: correct physical-board name`);
     assert.ok(io.events.indexOf('confirm')<io.events.indexOf('write'),`${label}: confirmation before write`);
   }
@@ -108,15 +110,15 @@ async function main() {
   assert.equal(process.argv.length,3,'Usage: node scripts/check-p4-candidates.mjs <candidate-root>');
   const root=await realpath(resolve(process.argv[2]));
   const candidates=[];
-  // Preflight all four before performing even simulated write admission.
-  for(const board of boards) for(const production of [false,true]) candidates.push(await readCandidate(root,board,production));
+  // Preflight every configured profile before even simulated write admission.
+  for(const profile of profiles) candidates.push(await readCandidate(root,profile));
   const assets={};
   for(const c of candidates) for(const [name,bytes] of Object.entries(c.files)) assets[`${c.environment}/${name}`]=bytes;
   const admissions=[];
   for(const candidate of candidates) for(const path of ['catalogue','custom']) for(const mode of ['factory','application']) {
     admissions.push(await checkAdmission(candidate,assets,path,mode));
   }
-  assert.equal(candidates.length,4); assert.equal(admissions.length,16);
+  assert.equal(candidates.length,profiles.length); assert.equal(admissions.length,profiles.length*4);
   const sourceSha256={};
   for(const name of ['config.json','js/app.js','js/p4.js','js/catalog.js','js/flash.js','js/router.js','js/util.js','js/site.js',
     'js/commands.js','lib/version.js','lib/vue.prod.min.js','tests/p4-harness.mjs','tests/modules.mjs','scripts/check-p4-candidates.mjs']) {

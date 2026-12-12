@@ -23,7 +23,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       input.firmwareReleases.fallbackTags = tags;
       const releases = tags.map(tag_name => ({ tag_name }));
       const storage = new Map();
-      if(source === 'cache') storage.set(`firmware-releases:${input.firmwareReleases.api}`,
+      if(source === 'cache') storage.set(`firmware-releases-v2:${input.firmwareReleases.api}`,
         JSON.stringify({ fetchedAt: Date.now(), releases }));
       globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
       globalThis.fetch = async url => {
@@ -54,6 +54,6 @@ for(const source of ['feed', 'cache', 'fallback']) {
   }
 }
 
-test('release configuration stages v1.4.2 as the API-outage fallback', () => {
-  assert.deepEqual(baseline.firmwareReleases.fallbackTags, ['v1.4.2']);
+test('release configuration stages v1.5.0 as the API-outage fallback', () => {
+  assert.deepEqual(baseline.firmwareReleases.fallbackTags, ['v1.5.0']);
 });
