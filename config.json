@@ -5,7 +5,7 @@
 		"tagPattern": "^v(?!1\\.0\\.0$)[1-9][0-9]*\\.[0-9]+\\.[0-9]+$",
 		"releaseBaseUrl": "https://github.com/openhop-dev/openhop_modem/releases/tag/",
 		"fallbackTags": [
-			"v1.4.2"
+			"v1.5.0"
 		]
 	},
 	"role": {
@@ -135,6 +135,47 @@
 			],
 			"image": "/img/meshsmith_photon.png",
 			"order": 1
+		},
+		{
+			"maker": "meshsmith",
+			"class": "openhop",
+			"slug": "ethermesh-duo",
+			"name": "EtherMesh-Duo",
+			"icon": "/img/lora.svg",
+			"type": "esp32",
+			"firmware": [
+				{
+					"role": "openHopModem",
+					"minimumRelease": "v1.5.0",
+					"silicon": {
+						"boardId": "ethermesh_duo",
+						"profiles": [
+							{"profile": "v3", "environment": "ethermesh_duo", "minRevision": 301, "maxRevision": 399}
+						]
+					},
+					"version": {
+						"main": {
+							"notes": "Release EtherMesh-Duo firmware. Firmware-only updates preserve a matching installed bootloader and partition table; Erase Device writes the complete factory image and erases settings.",
+							"files": [
+								{
+									"type": "flash-update",
+									"name": "ethermesh_duo/firmware.bin",
+									"title": "Update firmware only (firmware.bin)",
+									"address": 65536
+								},
+								{
+									"type": "flash-wipe",
+									"name": "ethermesh_duo/firmware.factory.bin",
+									"title": "Erase/full flash: firmware.factory.bin @ 0x0",
+									"address": 0
+								}
+							]
+						}
+					},
+					"notice": "esp32Flashing"
+				}
+			],
+			"image": "/img/meshsmith_ethermesh_duo.webp"
 		},
 		{
 			"maker": "generic",

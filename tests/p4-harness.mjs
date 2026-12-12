@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {browserModule,hardwareStubs} from './modules.mjs';
 
 export const baseline=JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'));
-export const candidateTag='v1.4.2'; // Injected discovery fixture, NOT a published release assertion.
+export const candidateTag='v1.5.0'; // Injected discovery fixture, NOT a published release assertion.
 const stubs={...hardwareStubs,
   'js/serial.js':`export const serialSupported=true; export const serialAPI={requestPort:() => globalThis.p4Boundary.choose()};`,
   'lib/console.js':'export class SerialConsole {}',

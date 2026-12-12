@@ -1,7 +1,7 @@
 // Device/firmware catalog: static config (config*.json) merged with GitHub releases served by /releases
-import { configName } from './site.js?v=openhop17';
-import { fetchJson } from './util.js?v=openhop17';
-import { releaseTagAtLeast } from '/lib/version.js?v=openhop17';
+import { configName } from './site.js?v=openhop18';
+import { fetchJson } from './util.js?v=openhop18';
+import { releaseTagAtLeast } from '/lib/version.js?v=openhop18';
 
 // Display order and headings of firmware groups on the "choose role" screen
 export const firmwareClasses = {
@@ -104,7 +104,7 @@ export async function getFirmwareReleases(config) {
     .map(r => r.tag_name))]
     .sort(newestTagFirst)
     .map(tag_name => ({ tag_name, html_url: `${source.releaseBaseUrl}${tag_name}` }));
-  const key = `firmware-releases:${source.api}`;
+  const key = `firmware-releases-v2:${source.api}`;
   try {
     const cached = JSON.parse(localStorage.getItem(key) || 'null');
     if(cached?.fetchedAt > Date.now() - 15 * 60 * 1000 && Array.isArray(cached.releases)) {

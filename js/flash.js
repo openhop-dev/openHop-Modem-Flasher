@@ -1,7 +1,7 @@
 // Flashing backends: esptool.js for ESP32, adafruit-nrfutil style serial DFU for nRF52
-import { Dfu } from '/lib/dfu.js?v=openhop17';
-import { ESPLoader, Transport, HardReset } from '/lib/esp32.js?v=openhop17';
-import { blobToBytes, delay } from './util.js?v=openhop17';
+import { Dfu } from '/lib/dfu.js?v=openhop18';
+import { ESPLoader, Transport, HardReset } from '/lib/esp32.js?v=openhop18';
+import { blobToBytes, delay } from './util.js?v=openhop18';
 
 // ESP32 app partition; merged images (bootloader + partitions + app) start at 0
 const ESP32_APP_ADDRESS = 0x10000;

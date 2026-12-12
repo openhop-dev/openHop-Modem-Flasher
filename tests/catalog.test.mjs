@@ -64,7 +64,7 @@ test('failed refresh uses configured stable fallback and honors expandReleases f
 });
 
 test('corrupt or disabled browser storage does not block successful release discovery', async () => {
-  cache.set(`firmware-releases:${baseline.firmwareReleases.api}`, '{bad JSON');
+  cache.set(`firmware-releases-v2:${baseline.firmwareReleases.api}`, '{bad JSON');
   globalThis.fetch = async url => ({ok:true, json:async () => structuredClone(url === '/config.json' ? baseline : releases)});
   assert.ok((await catalog.loadCatalog()).device[0].firmware[0].version['v1.4.2']);
   const storage = globalThis.localStorage;
@@ -81,7 +81,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     const tags = ['v1.2.0', 'main', 'v1.10.0', 'v1.3.0-rc1', 'v1.0.0', 'v1.10.0'];
     input.firmwareReleases.fallbackTags = tags;
     const unordered = tags.map(tag_name => ({tag_name}));
-    if(source === 'cache') cache.set(`firmware-releases:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:unordered}));
+    if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:unordered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => input};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');
@@ -113,7 +113,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       assert.ok(input.device.some(d => d.slug === 'lilygo-tbeam-1w'), 'distinct T-Beam 1W must be configured');
       input.firmwareReleases.fallbackTags = tags;
       const discovered = tags.map(tag_name => ({tag_name}));
-      if(source === 'cache') cache.set(`firmware-releases:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+      if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
       let releaseRequests = 0;
       globalThis.fetch = async url => {
         if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
@@ -156,7 +156,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     cache.clear();
     t.mock.method(console, 'warn', () => {});
     const input = structuredClone(baseline);
-    const tag = 'v1.4.2'; // Eligible test fixture, not an assertion of an upstream release.
+    const tag = 'v1.5.0'; // Eligible for every configured device, including Duo; discovery is simulated.
     input.firmwareReleases.fallbackTags = [tag];
     const discovered = [{tag_name:tag}];
     // Supreme deliberately disables expansion. Supply an explicit eligible fixture
@@ -166,7 +166,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
         if(fw.expandReleases === false) fw.version[tag] = structuredClone(fw.version.main);
       }
     }
-    if(source === 'cache') cache.set(`firmware-releases:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+    if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');

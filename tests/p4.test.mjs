@@ -22,12 +22,12 @@ test('a matching P4 factory bundle is admitted intact at zero', async () => {
   assert.deepEqual(await admit(metadata,target,blob,{wipe:true}), [{data:blob,address:0}]);
 });
 
-test('connected P4 v3.2 selects the production environment for the physical board', async () => {
+test('connected P4 v3.2 selects its v3.1-v3.99 environment for the physical board', async () => {
   const selected = await select(chip(302), policy('ethermesh_1w'));
   assert.deepEqual(selected, {
     boardId:'ethermesh_1w', environment:'ethermesh_1w_v3', profile:'v3',
     minRevision:301, maxRevision:399, chipVariant:'esp32p4',
-    revision:302, revisionLabel:'v3.2', label:'production firmware',
+    revision:302, revisionLabel:'v3.2', label:'v3.1–v3.99 firmware',
   });
 });
 
@@ -166,7 +166,7 @@ for(const [label,change] of [
   ['wrong image chip',f => {f.bytes['bootloader.bin'][12]=9; updatePart(f,'bootloader.bin');}],
   ['image-header revision excludes hardware',f => {new DataView(f.bytes['bootloader.bin'].buffer).setUint16(17,199,true); f.metadata.parts['bootloader.bin'].image_header.max_revision=199; updatePart(f,'bootloader.bin');}],
   ['application SDK identity',f => {f.bytes['firmware.bin'].set(new TextEncoder().encode('v5.5.4'),144); updatePart(f,'firmware.bin');}],
-  ['unpatched production SDK',f => {f.metadata.framework.esp_idf='v5.5.4'; f.metadata.framework.idf_package='5.5.4+sha.fixture'; f.bytes['firmware.bin'].set(new TextEncoder().encode('v5.5.4'),144); updatePart(f,'firmware.bin');}],
+  ['unpatched v3.1-v3.99 SDK',f => {f.metadata.framework.esp_idf='v5.5.4'; f.metadata.framework.idf_package='5.5.4+sha.fixture'; f.bytes['firmware.bin'].set(new TextEncoder().encode('v5.5.4'),144); updatePart(f,'firmware.bin');}],
   ['partition overlap',f => {new DataView(f.bytes['partitions.bin'].buffer).setUint32(3*32+4,0x18000,true); updatePart(f,'partitions.bin');}],
   ['too-small OTA slot',f => {new DataView(f.bytes['partitions.bin'].buffer).setUint32(3*32+8,128,true); updatePart(f,'partitions.bin');}],
   ['missing OTA initialization',f => {f.bytes['partitions.bin'][32+3]=2; updatePart(f,'partitions.bin');}],

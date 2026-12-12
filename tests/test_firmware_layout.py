@@ -21,6 +21,7 @@ class FirmwareLayoutTest(unittest.TestCase):
     def test_esp32_p4_full_flash_uses_factory_image_at_zero(self):
         for device_name, variant in (
             ("EtherMesh-1W", "ethermesh_1w"),
+            ("EtherMesh-Duo", "ethermesh_duo"),
             ("ESP32-P4 Nano", "esp32_p4_nano"),
         ):
             with self.subTest(device=device_name):
