@@ -98,3 +98,13 @@ test("non-API requests are delegated to static assets", async () => {
   assert.equal(await response.text(), "asset");
   assert.deepEqual(runtime.assetRequests, [request.url]);
 });
+
+test('release cache is shared within a deployment, never across deployments', async () => {
+  const runtime=makeRuntime();
+  for(const id of ['one','two','two']) {
+    runtime.env.CF_VERSION_METADATA={id};
+    await worker.fetch(new Request('https://flasher.openhop.dev/api/firmware-releases'),runtime.env,runtime.ctx);
+    await Promise.all(runtime.pending);
+  }
+  assert.equal(runtime.upstreamFetches(),2);
+});

@@ -1,7 +1,7 @@
 // Device/firmware catalog: static config (config*.json) merged with GitHub releases served by /releases
-import { configName } from './site.js?v=openhop20';
-import { fetchJson } from './util.js?v=openhop20';
-import { releaseTagAtLeast } from '/lib/version.js?v=openhop20';
+import { configName } from './site.js?v=openhop21';
+import { fetchJson } from './util.js?v=openhop21';
+import { releaseTagAtLeast } from '/lib/version.js?v=openhop21';
 
 // Display order and headings of firmware groups on the "choose role" screen
 export const firmwareClasses = {
@@ -104,16 +104,25 @@ export async function getFirmwareReleases(config) {
     .map(r => r.tag_name))]
     .sort(newestTagFirst)
     .map(tag_name => ({ tag_name, html_url: `${source.releaseBaseUrl}${tag_name}` }));
+  // A new catalogue may require a newer release than a still-fresh local list.
+  const floor = (config.device ?? []).flatMap(device => device.firmware ?? [])
+    .filter(f => f.expandReleases !== false && isStableTag(f.minimumRelease))
+    .map(f => f.minimumRelease).sort(newestTagFirst)[0];
   const key = `firmware-releases-v3:${source.api}`;
   try {
     const cached = JSON.parse(localStorage.getItem(key) || 'null');
-    if(cached?.fetchedAt > Date.now() - 15 * 60 * 1000 && Array.isArray(cached.releases)) {
-      return normalize(cached.releases);
+    const age = Date.now() - cached?.fetchedAt;
+    if(age >= 0 && age < 15 * 60 * 1000 && Array.isArray(cached.releases)) {
+      const releases = normalize(cached.releases);
+      // If the upstream feed itself is behind, avoid a request on every reload.
+      if(releaseTagAtLeast(releases[0]?.tag_name, floor) ||
+          (cached.checkedFor === floor && age < 60 * 1000)) return releases;
     }
   } catch { /* Corrupt/disabled storage must not prevent release discovery. */ }
   try {
-    const releases = normalize(await fetchJson(source.api, { headers: { Accept: 'application/json' } }));
-    try { localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), releases })); } catch { /* private browsing */ }
+    const releases = normalize(await fetchJson(source.api, { cache: 'no-store', headers: { Accept: 'application/json' } }));
+    const checkedFor = releaseTagAtLeast(releases[0]?.tag_name, floor) ? undefined : floor;
+    try { localStorage.setItem(key, JSON.stringify({ fetchedAt: Date.now(), checkedFor, releases })); } catch { /* private browsing */ }
     return releases;
   } catch(error) {
     console.warn('Could not refresh firmware releases; using configured fallback tags.', error);

@@ -1,15 +1,15 @@
-import { createConfigurator, wifiTarget } from './configure.js?v=openhop20';
-import { openModem, encodeSettings } from './modem-usb.js?v=openhop20';
-import { inspectZip } from './packages.js?v=openhop20';
-import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop20';
-import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop20';
-import { SerialConsole } from '/lib/console.js?v=openhop20';
-import { commandReference } from './commands.js?v=openhop20';
-import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop20';
-import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop20';
-import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop20';
-import { serialAPI, serialSupported } from './serial.js?v=openhop20';
-import { isIframe, logoFile } from './site.js?v=openhop20';
+import { createConfigurator, wifiTarget } from './configure.js?v=openhop21';
+import { openModem, encodeSettings } from './modem-usb.js?v=openhop21';
+import { inspectZip } from './packages.js?v=openhop21';
+import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop21';
+import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop21';
+import { SerialConsole } from '/lib/console.js?v=openhop21';
+import { commandReference } from './commands.js?v=openhop21';
+import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop21';
+import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop21';
+import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop21';
+import { serialAPI, serialSupported } from './serial.js?v=openhop21';
+import { isIframe, logoFile } from './site.js?v=openhop21';
 
 const WEB_SERIAL_UNSUPPORTED = "Your browser doesn't support Web Serial API. Please use Chrome or Edge on Desktop";
 

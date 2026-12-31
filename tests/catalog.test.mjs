@@ -81,7 +81,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     const tags = ['v1.2.0', 'main', 'v1.10.0', 'v1.3.0-rc1', 'v1.0.0', 'v1.10.0'];
     input.firmwareReleases.fallbackTags = tags;
     const unordered = tags.map(tag_name => ({tag_name}));
-    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:unordered}));
+    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), checkedFor:'v1.6.0', releases:unordered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => input};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');
@@ -113,7 +113,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       assert.ok(input.device.some(d => d.slug === 'lilygo-tbeam-1w'), 'distinct T-Beam 1W must be configured');
       input.firmwareReleases.fallbackTags = tags;
       const discovered = tags.map(tag_name => ({tag_name}));
-      if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+      if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), checkedFor:'v1.6.0', releases:discovered}));
       let releaseRequests = 0;
       globalThis.fetch = async url => {
         if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
@@ -166,7 +166,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
         if(fw.expandReleases === false) fw.version[tag] = structuredClone(fw.version.main);
       }
     }
-    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), checkedFor:'v1.6.0', releases:discovered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');
@@ -212,7 +212,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       const api = input.firmwareReleases.api;
       const releases = tags.map(tag_name => ({tag_name}));
       cache.set(`firmware-releases-v2:${api}`, JSON.stringify({fetchedAt:Date.now(), releases:[{tag_name:'v1.5.0'}]}));
-      if(source === 'cache') cache.set(`firmware-releases-v3:${api}`, JSON.stringify({fetchedAt:Date.now(), releases}));
+      if(source === 'cache') cache.set(`firmware-releases-v3:${api}`, JSON.stringify({fetchedAt:Date.now(), checkedFor:'v1.6.0', releases}));
       let calls = 0;
       globalThis.fetch = async url => {
         if(url === '/config.json') return Response.json(input);
@@ -265,4 +265,23 @@ test('no eligible releases hide devices and empty roles; disabled expansion only
   cache.clear();
   globalThis.fetch = async url => ({ok:true, json:async () => structuredClone(url === '/config.json' ? baseline : [])});
   assert.deepEqual((await catalog.loadCatalog()).device, []);
+});
+
+test('a recent cache missing the new board floor refreshes without clearing site storage', async () => {
+  cache.clear();
+  const key = `firmware-releases-v3:${baseline.firmwareReleases.api}`;
+  cache.set(key, JSON.stringify({fetchedAt:Date.now(),releases:[{tag_name:'v1.5.0'},{tag_name:'v1.6.0',draft:true}]}));
+  let requests=0;
+  globalThis.fetch=async(url,options)=>{
+    if(url === '/config.json') return Response.json(baseline);
+    requests++;
+    assert.equal(options.cache,'no-store');
+    return Response.json([{tag_name:'v1.6.0'},{tag_name:'v1.5.0'}]);
+  };
+  for(let i=0;i<2;i++) {
+    const loaded=await catalog.loadCatalog();
+    for(const [name] of dfu160) assert.ok(loaded.device.some(d=>d.name===name),name);
+    assert.equal(requests,1);
+  }
+  assert.equal(JSON.parse(cache.get(key)).releases[0].tag_name,'v1.6.0');
 });

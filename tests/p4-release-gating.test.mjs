@@ -24,7 +24,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       const releases = tags.map(tag_name => ({ tag_name }));
       const storage = new Map();
       if(source === 'cache') storage.set(`firmware-releases-v3:${input.firmwareReleases.api}`,
-        JSON.stringify({ fetchedAt: Date.now(), releases }));
+        JSON.stringify({ fetchedAt: Date.now(), checkedFor:'v1.6.0', releases }));
       globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
       globalThis.fetch = async url => {
         if(url === '/config.json') return { ok: true, json: async () => structuredClone(input) };

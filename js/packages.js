@@ -1,5 +1,5 @@
-import { ZipReader, BlobReader, Uint8ArrayWriter } from '../lib/zip.min.js?v=openhop20';
-import { sha256, admitP4Archive } from './p4.js?v=openhop20';
+import { ZipReader, BlobReader, Uint8ArrayWriter } from '../lib/zip.min.js?v=openhop21';
+import { sha256, admitP4Archive } from './p4.js?v=openhop21';
 
 const MAX = 32 * 1024 * 1024;
 function requireValid(ok, reason = 'unknown or ambiguous firmware contents') {

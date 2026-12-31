@@ -54,7 +54,7 @@ function headResponse(response) {
   });
 }
 
-async function firmwareReleases(request, ctx) {
+async function firmwareReleases(request, env, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse(
       { error: "Method not allowed" },
@@ -63,7 +63,10 @@ async function firmwareReleases(request, ctx) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(new URL(RELEASES_PATH, request.url), {
+  // Only the deployed Worker version can select a new cache namespace.
+  const cacheUrl = new URL(RELEASES_PATH, request.url);
+  if (env.CF_VERSION_METADATA?.id) cacheUrl.searchParams.set('build', env.CF_VERSION_METADATA.id);
+  const cacheKey = new Request(cacheUrl, {
     method: "GET",
   });
   const cached = await cache.match(cacheKey);
@@ -103,7 +106,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === RELEASES_PATH) {
-      return firmwareReleases(request, ctx);
+      return firmwareReleases(request, env, ctx);
     }
     return env.ASSETS.fetch(request);
   },
