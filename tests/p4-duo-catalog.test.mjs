@@ -67,7 +67,7 @@ for(const source of ['feed','cache','fallback']) for(const eligible of [false,tr
     input.firmwareReleases.fallbackTags=tags;
     const releases=tags.map(tag_name => ({tag_name}));
     const storage=new Map();
-    if(source==='cache') storage.set(`firmware-releases-v2:${input.firmwareReleases.api}`,
+    if(source==='cache') storage.set(`firmware-releases-v3:${input.firmwareReleases.api}`,
       JSON.stringify({fetchedAt:Date.now(),releases}));
     globalThis.localStorage={getItem:key => storage.get(key)??null,setItem:(key,value) => storage.set(key,value)};
     t.mock.method(globalThis,'fetch',async url => {

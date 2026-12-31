@@ -183,6 +183,19 @@ const BOARDS={
   ethermesh_duo:{name:'EtherMesh-Duo',environments:{v3:'ethermesh_duo'}},
 };
 
+export async function admitP4Archive(metadata, factory, files) {
+  const board = Object.hasOwn(BOARDS, metadata?.board_id) && BOARDS[metadata.board_id];
+  const profile = metadata?.silicon?.profile;
+  rejectUnless(board && Object.hasOwn(board.environments, profile), 'unknown board/profile');
+  const target = {...PROFILES[profile], boardId:metadata.board_id, profile, environment:board.environments[profile]};
+  // Check the declared profile floor here; the connected revision is checked again before writing.
+  await admitP4Image(metadata,{...target,revision:target.minRevision},factory,{wipe:true});
+  for (const [name,part] of Object.entries(metadata.parts)) {
+    rejectUnless(files.get(name)?.length === part.size && await sha256(files.get(name)) === part.sha256,
+      `component mismatch: ${name}`);
+  }
+}
+
 export async function loadCustomP4Bundle(loader,file,metadataFile,{onTarget,onVerify}={}) {
   rejectUnless(metadataFile && metadataFile.size > 0 && metadataFile.size <= 64*1024,
     'custom P4 BINs require their matching firmware.json; select the BIN and JSON together');

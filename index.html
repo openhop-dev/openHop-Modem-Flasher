@@ -24,8 +24,8 @@
   <meta name="twitter:description" content="Flash openHop Modem firmware onto supported MeshCore-compatible ESP32 and nRF52 devices directly from your browser.">
   <meta name="twitter:image" content="/img/openhop_logo.png">
   <link href="/css/beer.css" rel="stylesheet">
-  <link href="/css/flasher.css?v=openhop18" rel="stylesheet">
-  <script type="module" src="/flasher.js?v=openhop18"></script>
+  <link href="/css/flasher.css?v=openhop20" rel="stylesheet">
+  <script type="module" src="/flasher.js?v=openhop20"></script>
 </head>
 
 <body class="dark">
@@ -35,7 +35,77 @@
       <span v-html="snackbar.text"></span>
     </div>
     <div class="flash-container">
-      <div v-if="flashing.active">
+      <section v-if="usb.step" class="usb-setup" aria-labelledby="usb-title">
+        <header><nav>
+          <button class="circle transparent" aria-label="Back" :disabled="usb.busy" @click="setupUSB.finish()"><i>arrow_back</i></button>
+          <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h3m5 0h10"/><circle cx="8.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="19" r="2.5"/></svg><span id="usb-title" class="small max strong">Configure Modem</span>
+          <a class="button transparent" href="https://docs.openhop.dev/projects/openhop-modem/flasher/" target="_blank" rel="noopener noreferrer"><i>article</i> Docs</a>
+        </nav></header>
+        <div class="usb-body">
+          <template v-if="usb.step === 'connect'">
+            <h6>{{ usb.busy ? 'Reading modem…' : 'Connect over USB' }}</h6>
+            <p>Select the running openHop Modem, not the bootloader.</p>
+          </template>
+          <template v-else>
+            <article class="row"><i>developer_board</i><div class="max"><strong>{{ usb.board }}</strong><div class="small">{{ usb.version }}</div></div></article>
+          </template>
+          <p v-if="usb.status" role="status">{{ ['Offline','Connecting','Network connected','Setup AP'][usb.status.mode] }} · {{ usb.status.ssid }} · {{ usb.status.ip }}</p>
+          <form @invalid.capture="$event.target.closest('details')?.setAttribute('open', '')" v-if="usb.step === 'edit'" @submit.prevent="setupUSB.save()" autocomplete="off">
+            <ul class="list border"><li class="firmware-class">Wi-Fi · 2.4 GHz only</li></ul>
+            <div class="field label border"><input id="usb-ssid" v-model="usb.form.ssid" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder=" "><label for="usb-ssid">Network name (SSID)</label></div>
+            <div class="field label border"><input id="usb-password" type="password" v-model="usb.form.password" autocomplete="new-password" maxlength="64" placeholder=" "><label for="usb-password">Password</label></div>
+            <div class="field label border"><input id="usb-token" :type="usb.showToken ? 'text' : 'password'" v-model="usb.form.token" @input="usb.consent = false; usb.tokenNote = ''" spellcheck="false" autocapitalize="none" autocomplete="new-password" maxlength="64" placeholder=" "><label for="usb-token">TCP authentication token</label></div>
+            <p class="usb-meta">Recommended: set a token to protect modem access. Re-enter your existing token to keep it.</p>
+            <nav class="wrap usb-tokens">
+              <button type="button" class="border small" @click="setupUSB.generateToken()">Generate token</button>
+              <button type="button" class="transparent small" :disabled="!usb.form.token" @click="usb.showToken = !usb.showToken">{{ usb.showToken ? 'Hide' : 'Show' }}</button>
+              <button type="button" class="transparent small" :disabled="!usb.form.token" @click="setupUSB.copyToken()">Copy token</button>
+            </nav>
+            <p class="usb-meta"><strong>Using openHop Repeater?</strong> Click <strong>Copy token</strong> before saving. Paste it into <strong>Auth Token</strong> during openHop setup or <strong>TCP Token</strong> in Radio Hardware settings. Use the modem’s IP and TCP port. Both ends must use the same token.</p>
+            <p v-if="usb.tokenNote" class="usb-meta" role="status">{{ usb.tokenNote }}</p>
+            <label class="erase-control"><input id="usb-dhcp" type="checkbox" v-model="usb.form.dhcp" @change="usb.consent = false; usb.error = ''"><span class="erase-box" aria-hidden="true"></span><span>Use DHCP (automatic IP)</span></label>
+            <p v-if="!usb.form.dhcp && !usb.status.staticSupported" role="alert" class="usb-error">This firmware only supports DHCP over USB. Set a manual IP in the modem WebUI or use firmware with USB static IP support.</p>
+            <div v-if="!usb.form.dhcp && usb.status.staticSupported">
+              <div class="field label border"><input id="usb-ip" v-model="usb.form.ip" inputmode="decimal" maxlength="15" placeholder=" " required><label for="usb-ip">IPv4 address</label></div>
+              <div class="field label border"><input id="usb-subnet" v-model="usb.form.subnet" inputmode="decimal" maxlength="15" placeholder=" " required><label for="usb-subnet">Subnet mask</label></div>
+              <div class="field label border"><input id="usb-gateway" v-model="usb.form.gateway" inputmode="decimal" maxlength="15" placeholder=" " required><label for="usb-gateway">Gateway</label></div>
+              <div class="field label border"><input id="usb-dns1" v-model="usb.form.dns1" inputmode="decimal" maxlength="15" placeholder=" " required><label for="usb-dns1">Primary DNS</label></div>
+              <div class="field label border"><input id="usb-dns2" v-model="usb.form.dns2" inputmode="decimal" maxlength="15" placeholder=" "><label for="usb-dns2">Secondary DNS (optional)</label></div>
+            </div>
+            <details>
+              <summary>Advanced settings</summary>
+              <div class="field label border"><input id="usb-hostname" v-model="usb.form.hostname" maxlength="32" autocapitalize="none" spellcheck="false" placeholder=" "><label for="usb-hostname">Hostname</label></div>
+              <div class="field label border"><input id="usb-port" type="number" min="1" max="65535" v-model.number="usb.form.port" placeholder=" "><label for="usb-port">TCP port</label></div>
+            </details>
+            <label class="erase-control"><input type="checkbox" required v-model="usb.consent"><span class="erase-box" aria-hidden="true"></span>
+              <span>Use {{ usb.form.dhcp ? 'DHCP' : 'a manual IP' }} and {{ usb.form.token ? 'replace the TCP token.' : 'clear any saved TCP token.' }}</span>
+            </label>
+            <p class="usb-meta">Settings go directly to the modem over USB. Saving restarts it.</p>
+            <nav class="wrap">
+              <button type="submit" :disabled="!usb.consent || !usb.form.ssid || usb.busy || (!usb.form.dhcp && !usb.status.staticSupported)"><i>bolt</i><span>Save &amp; Connect</span></button>
+              <button type="button" class="transparent" @click="setupUSB.finish()">Cancel</button>
+            </nav>
+          </form>
+          <p role="status" v-else-if="usb.step === 'saving'">Sending settings over USB…</p>
+          <p role="status" v-else-if="usb.step === 'verify' && usb.busy">Waiting for the modem to restart and join Wi-Fi…</p>
+          <template v-else-if="usb.step === 'done'">
+            <h6>Connected to Wi-Fi</h6>
+            <p>Hostname: {{ usb.status.hostname }} · TCP port: {{ usb.status.port }}</p>
+            <p>In openHop Repeater, use {{ usb.status.ip }} and port {{ usb.status.port }} for the TCP modem. If you set a token, paste it into Auth Token.</p>
+          </template>
+          <p v-if="usb.error" class="usb-error" role="alert">{{ usb.error }}</p>
+          <nav class="wrap" v-if="!usb.busy && usb.step !== 'edit'">
+            <button v-if="usb.step === 'connect'" @click="setupUSB.connect()">Connect USB</button>
+            <template v-if="usb.step === 'verify'">
+              <button @click="setupUSB.reconnect()">Check connection</button>
+              <button class="transparent" @click="setupUSB.editAgain()">Edit settings</button>
+            </template>
+            <a class="button" v-if="usb.step === 'done'" :href="usb.url" target="_blank" rel="noopener noreferrer">Open WebUI</a>
+            <button class="transparent" @click="setupUSB.finish()">{{ usb.step === 'done' ? 'Done' : 'Close' }}</button>
+          </nav>
+        </div>
+      </section>
+      <div v-else-if="flashing.active">
         <header>
           <nav class="flash-heading">
             <div class="flash-context">
@@ -77,22 +147,16 @@
         </article>
         <article v-else>
           <div class="row">
-            <div class="max" v-if="flashing.percent < 100">
+            <div class="max" v-if="flashing.busy || flashing.phase !== 'complete'">
               <h6><progress class="circle small"></progress> {{ flashing.phase === 'selecting' ? 'Select a device...' : flashing.phase === 'detecting' ? 'Identifying device...' : flashing.phase === 'downloading' ? 'Downloading firmware...' : flashing.phase === 'verifying' ? 'Verifying firmware...' : flashing.phase === 'confirming' ? 'Confirm board and install mode...' : 'Flashing...' }}</h6>
               <p>Please do not disconnect the device</p>
             </div>
             <div class="max" v-else>
               <h6>Flashing complete!</h6>
+              <p v-if="flashing.wifiTarget">To set up Wi-Fi, press <strong>RESET</strong> on the modem and wait for it to boot. Then choose Configure Modem and select its USB port.</p>
               <nav class="small-margin wrap">
-                <button @click="openSerialGUI()" v-if="selected.firmware.role === 'roomServer' || selected.firmware.role === 'repeater'">
-                  <i>manufacturing</i>
-                  <span>Configure via USB</span>
-                  <div class="tooltip bottom start max">Open GUI to configure Repeaters and Room servers via USB serial</div>
-                </button>
-                <button @click="close" :disabled="flashing.busy">
-                  <i>arrow_back</i>
-                  <span>Close</span>
-                </button>
+                <button v-if="flashing.wifiTarget" @click="configureModem"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h3m5 0h10"/><circle cx="8.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="19" r="2.5"/></svg><span>Configure Modem</span></button>
+                <button @click="close" :disabled="flashing.busy">Finish</button>
                 <button @click="retry" :disabled="flashing.busy">
                   <i>bolt</i>
                   <span>Flash Again</span>
@@ -154,7 +218,8 @@
           </nav>
         </header>
         <p v-if="selected.firmware.silicon" class="silicon-target">The chip revision is checked after connection. Matching firmware is selected automatically.</p>
-        <p v-else-if="currentVersion?.customFile && selected.device.type === 'esp32'" class="silicon-target">For ESP32-P4, select the BIN and its matching firmware.json together. The board and install mode are confirmed before writing.</p>
+        <p v-else-if="currentVersion?.archiveChip" class="silicon-target">{{ currentVersion.archiveChip }} release package. Leave Erase Device off for an update. For a first install, enable it to replace firmware and erase settings.</p>
+        <p v-else-if="currentVersion?.customFile && selected.device.type === 'esp32'" class="silicon-target">For standalone ESP32-P4 files, select the BIN and its matching firmware.json together. The board and install mode are confirmed before writing.</p>
         <ul class="list border" v-if="selected.device.type === 'esp32' && hasFlashWipe">
           <li>
             <label class="erase-control">
@@ -269,6 +334,7 @@
             <h5 class="small max logo-top">
               <img src="/img/openhop_logo.png" alt="openHop logo"> <span>openHop MeshCore Flasher</span>
             </h5>
+            <button class="transparent" @click="configureModem" :disabled="!flashing.supported" title="Configure Modem over USB" aria-label="Configure Modem"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h3m5 0h10M3 12h10m5 0h3M3 19h3m5 0h10"/><circle cx="8.5" cy="5" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="19" r="2.5"/></svg><span class="hide-mobile">Configure</span></button>
             <button class="transparent" @click="openSerialCon()" title="USB Serial Console">
               <i>terminal</i>
               <span class="hide-mobile">Console</span>
@@ -318,8 +384,8 @@
               <strong style="font-size: small;">Custom Firmware</strong>
               <div class="tooltip right max">
                 Flash custom firmware file from your computer.
-                Flasher supports <b>.bin</b> files for ESP32 devices and inner DFU <b>.zip</b> files for nRF52 devices.
-                For ESP32-P4, select the BIN and its matching firmware.json together.
+                Select an openHop Modem release <b>.zip</b>, an ESP32 <b>.bin</b> or an nRF52 DFU <b>.zip</b>.
+                For standalone ESP32-P4 files, select the BIN and its matching firmware.json together.
               </div>
               <input type="file" accept=".zip,.bin,.json" multiple @change="customFirmwareLoad">
             </label>

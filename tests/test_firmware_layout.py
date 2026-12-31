@@ -68,6 +68,7 @@ class FirmwareLayoutTest(unittest.TestCase):
     def test_all_variants_reference_concise_shared_flashing_notices(self):
         expected = {
             "esp32Flashing": "Use Flash with Erase Device disabled for firmware-only updates. Erase Device flashes the complete factory image and erases settings. Attach a suitable antenna before powering the device and transmitting.",
+            "wioTrackerFlashing": "Use only with ${name}. Standard and 1W models use different radio power settings. Use Flash to install the firmware DFU package. Attach a suitable antenna before powering the device and transmitting.",
             "nrf52Flashing": "Use Flash to install the firmware DFU package. Attach a suitable antenna before powering the device and transmitting.",
         }
         self.assertEqual(self.config["notice"], expected)
@@ -75,6 +76,8 @@ class FirmwareLayoutTest(unittest.TestCase):
             for firmware in device["firmware"]:
                 with self.subTest(device=device["name"], role=firmware["role"]):
                     key = {"esp32": "esp32Flashing", "nrf52": "nrf52Flashing"}[device["type"]]
+                    if device["name"].startswith("Seeed Wio Tracker L1 Pro"):
+                        key = "wioTrackerFlashing"
                     self.assertEqual(firmware["notice"], key)
                     if device["type"] == "nrf52":
                         self.assertTrue(all(f["type"] == "flash" for f in firmware["version"]["main"]["files"]))

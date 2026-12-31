@@ -354,3 +354,16 @@ button {
   padding: 0.25rem 1rem;
   font-weight: bold;
 }
+
+.usb-setup { overflow-wrap: anywhere; }
+.usb-body { padding: 0 1rem 1rem; }
+.usb-body form { max-width: 38rem; }
+.usb-body .field { margin-block: 1.25rem; }
+.usb-body details { margin-block: .65rem; }
+.usb-body .usb-tokens { gap: .35rem; }
+.usb-body .usb-tokens button { padding-inline: .75rem; }
+.usb-body summary { cursor: pointer; color: var(--primary); padding-block: .5rem; }
+.usb-body .usb-meta { color: var(--on-surface-variant); font-size: .875rem; }
+.usb-body .usb-error { color: var(--error); }
+.usb-body .erase-control, .usb-body nav { margin-top: 1rem; }
+@media (max-width: 740px) { #app nav.top-nav { flex-wrap: wrap; } }

@@ -64,7 +64,7 @@ test('failed refresh uses configured stable fallback and honors expandReleases f
 });
 
 test('corrupt or disabled browser storage does not block successful release discovery', async () => {
-  cache.set(`firmware-releases-v2:${baseline.firmwareReleases.api}`, '{bad JSON');
+  cache.set(`firmware-releases-v3:${baseline.firmwareReleases.api}`, '{bad JSON');
   globalThis.fetch = async url => ({ok:true, json:async () => structuredClone(url === '/config.json' ? baseline : releases)});
   assert.ok((await catalog.loadCatalog()).device[0].firmware[0].version['v1.4.2']);
   const storage = globalThis.localStorage;
@@ -81,7 +81,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     const tags = ['v1.2.0', 'main', 'v1.10.0', 'v1.3.0-rc1', 'v1.0.0', 'v1.10.0'];
     input.firmwareReleases.fallbackTags = tags;
     const unordered = tags.map(tag_name => ({tag_name}));
-    if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:unordered}));
+    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:unordered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => input};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');
@@ -90,7 +90,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     const loaded = await catalog.loadCatalog();
     for(const device of loaded.device) {
       const fw = device.firmware[0];
-      assert.deepEqual(Object.keys(fw.version), fw.silicon || device.slug === 'lilygo-tbeam-1w' ? ['v1.10.0'] : ['v1.10.0', 'v1.2.0']);
+      assert.deepEqual(Object.keys(fw.version), ['v1.4.0', 'v1.4.2', 'v1.5.0', 'v1.6.0'].includes(fw.minimumRelease) ? ['v1.10.0'] : ['v1.10.0', 'v1.2.0']);
       assert.equal(catalog.defaultFirmwareVersion(fw), 'v1.10.0');
       for(const version of Object.values(fw.version)) {
         for(const file of version.files) assert.ok(catalog.firmwareUrl(loaded, file, version).includes(`/${version.ref}/firmware/`));
@@ -113,7 +113,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
       assert.ok(input.device.some(d => d.slug === 'lilygo-tbeam-1w'), 'distinct T-Beam 1W must be configured');
       input.firmwareReleases.fallbackTags = tags;
       const discovered = tags.map(tag_name => ({tag_name}));
-      if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+      if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
       let releaseRequests = 0;
       globalThis.fetch = async url => {
         if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
@@ -156,7 +156,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
     cache.clear();
     t.mock.method(console, 'warn', () => {});
     const input = structuredClone(baseline);
-    const tag = 'v1.5.0'; // Eligible for every configured device, including Duo; discovery is simulated.
+    const tag = 'v1.6.0'; // Eligible for every configured device; discovery is simulated.
     input.firmwareReleases.fallbackTags = [tag];
     const discovered = [{tag_name:tag}];
     // Supreme deliberately disables expansion. Supply an explicit eligible fixture
@@ -166,7 +166,7 @@ for(const source of ['feed', 'cache', 'fallback']) {
         if(fw.expandReleases === false) fw.version[tag] = structuredClone(fw.version.main);
       }
     }
-    if(source === 'cache') cache.set(`firmware-releases-v2:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
+    if(source === 'cache') cache.set(`firmware-releases-v3:${input.firmwareReleases.api}`, JSON.stringify({fetchedAt:Date.now(), releases:discovered}));
     globalThis.fetch = async url => {
       if(url === '/config.json') return {ok:true, json:async () => structuredClone(input)};
       assert.notEqual(source, 'cache', 'fresh cache must avoid network discovery');
@@ -181,7 +181,9 @@ for(const source of ['feed', 'cache', 'fallback']) {
     for(const device of loaded.device) {
       for(const fw of device.firmware) {
         assert.equal(catalog.defaultFirmwareVersion(fw), tag, device.name);
-        assert.equal(catalog.renderNotice(loaded, device, fw), expected[device.type], device.name);
+        const prefix = device.name.startsWith('Seeed Wio Tracker L1 Pro')
+          ? `Use only with ${device.name}. Standard and 1W models use different radio power settings. ` : '';
+        assert.equal(catalog.renderNotice(loaded, device, fw), prefix + expected[device.type], device.name);
         assert.doesNotMatch(catalog.renderNotice(loaded, device, fw), /7\.4 V|battery pack|2 A discharge|USB-C\b|sustained high-power/, device.name);
         assert.equal(fw.version[tag].notes, `Release ${tag}. Open the release page for the full changelog.`);
         if(device.type === 'nrf52') {
@@ -191,6 +193,51 @@ for(const source of ['feed', 'cache', 'fallback']) {
       }
     }
   });
+}
+
+const dfu160 = [
+  ['GAT562 30S T9', 'gat562_30s_t9'],
+  ['Seeed Wio Tracker L1 Pro', 'wio_tracker_l1_pro'],
+  ['Seeed Wio Tracker L1 Pro 1W', 'wio_tracker_l1_pro_1w'],
+];
+for(const source of ['feed', 'cache', 'fallback']) {
+  for(const eligible of [false, true]) {
+    test(`${source} ${eligible ? 'offers' : 'hides'} v1.6.0 DFU targets`, async t => {
+      cache.clear();
+      t.mock.method(console, 'warn', () => {});
+      const input = structuredClone(baseline);
+      const tags = ['main', 'v1.6.0-rc1', 'v1.5.0'];
+      if(eligible) tags.push('v1.6.0');
+      input.firmwareReleases.fallbackTags = tags;
+      const api = input.firmwareReleases.api;
+      const releases = tags.map(tag_name => ({tag_name}));
+      cache.set(`firmware-releases-v2:${api}`, JSON.stringify({fetchedAt:Date.now(), releases:[{tag_name:'v1.5.0'}]}));
+      if(source === 'cache') cache.set(`firmware-releases-v3:${api}`, JSON.stringify({fetchedAt:Date.now(), releases}));
+      let calls = 0;
+      globalThis.fetch = async url => {
+        if(url === '/config.json') return Response.json(input);
+        calls++;
+        return source === 'fallback' ? new Response(null, {status:502}) : Response.json(releases);
+      };
+      const loaded = await catalog.loadCatalog();
+      assert.equal(calls, source === 'cache' ? 0 : 1);
+      for(const [name, env] of dfu160) {
+        const matches = loaded.device.filter(d => d.name === name);
+        assert.equal(matches.length, eligible ? 1 : 0, name);
+        if(!eligible) continue;
+        const [device] = matches;
+        assert.equal(device.type, 'nrf52');
+        assert.equal(device.slug, env.replaceAll('_', '-'));
+        const [fw] = device.firmware;
+        assert.equal(fw.minimumRelease, 'v1.6.0');
+        assert.deepEqual(Object.keys(fw.version), ['v1.6.0']);
+        const version = fw.version['v1.6.0'];
+        assert.deepEqual(version.files.map(file => [file.type, catalog.firmwareUrl(loaded, file, version)]), [
+          ['flash', `https://raw.githubusercontent.com/openhop-dev/openhop_modem/v1.6.0/firmware/${env}/firmware.zip`],
+        ]);
+      }
+    });
+  }
 }
 
 test('default ignores branch and empty versions regardless of insertion order', () => {

@@ -48,6 +48,17 @@ test('port chooser runs synchronously before any firmware download', async () =>
   delete globalThis.requestPort;
   assert.deepEqual(immediate, ['chooser'], 'chooser must retain click user activation');
   assert.deepEqual(events, ['chooser', 'fetch']);
+  assert.equal(app.flashing.phase,'complete');
+  assert.equal(app.flashing.wifiTarget,'station_g3');
+  assert.equal(app.usb.step,''); // RESET and Configure are explicitly user-driven
+  let requested = 0;
+  globalThis.requestPort = () => { requested++; throw new DOMException('cancel','NotFoundError'); };
+  const setup = app.configureModem();
+  assert.equal(requested,1);
+  await setup;
+  assert.equal(app.usb.step,'connect');
+  await app.setupUSB.finish();
+  delete globalThis.requestPort;
 });
 
 test('flash plan freezes wipe, chip, URLs, offsets and local data before the chooser await', async () => {
@@ -203,7 +214,7 @@ test('custom local Blob is snapshotted before port selection', async () => {
 test('backend failure unlocks only after settlement and retry releases the exact instance', async t => {
   t.mock.method(console, 'error', () => {});
   const app = createSetup(structuredClone(config))();
-  app.customFirmwareLoad({target:{files:[new File(['firmware'], 'firmware.zip')]}});
+  await app.customFirmwareLoad({target:{files:[await dfuFile()]}});
   const backend = deferred();
   const started = deferred();
   let closes = 0;
@@ -279,8 +290,8 @@ test('custom merged BIN, update BIN and ZIP work with an empty release catalogue
     ['board-merged.bin', 'esp32', true, 0], ['firmware.bin', 'esp32', false, 0x10000], ['firmware.zip', 'nrf52', false, null],
   ]) {
     await app.retry();
-    const file = new File(['bytes'], name);
-    app.customFirmwareLoad({target:{files:[file]}});
+    const file = type === 'nrf52' ? await dfuFile() : new File(['bytes'], name);
+    await app.customFirmwareLoad({target:{files:[file]}});
     assert.equal(app.selected.device.type, type);
     assert.equal(app.selected.wipe, wipe);
     assert.equal(app.currentVersion.value.files[0].file, file);
@@ -297,4 +308,61 @@ test('custom merged BIN, update BIN and ZIP work with an empty release catalogue
   }
   assert.equal(alerts.length, 1);
   assert.doesNotThrow(() => app.customFirmwareLoad({target:{files:[]}}));
+});
+
+import { ZipWriter, BlobWriter, BlobReader } from '../lib/zip.min.js';
+import { sha256 } from '../js/p4.js';
+async function archive(entries) {
+  const writer = new ZipWriter(new BlobWriter(), {useWebWorkers:false});
+  for(const [name,data] of Object.entries(entries)) await writer.add(name,new BlobReader(new Blob([data])));
+  return new File([await writer.close()],'firmware.zip');
+}
+async function dfuFile() {
+  return archive({'manifest.json':JSON.stringify({manifest:{application:{bin_file:'a.bin',dat_file:'a.dat'}}}),
+    'a.bin':'application','a.dat':'init'});
+}
+async function release(entries) {
+  const sums = await Promise.all(Object.entries(entries).map(async ([name,data]) =>
+    `${await sha256(await new Blob([data]).arrayBuffer())}  ${name}`));
+  return archive({...entries,'SHA256SUMS.txt':sums.join('\n')});
+}
+
+test('ZIP classification precedes port selection and isolates the nested DFU package', async () => {
+  const app = createSetup(structuredClone(config))();
+  const alerts = [];
+  globalThis.alert = msg => alerts.push(msg);
+  const inner = await dfuFile();
+  const upload = file => app.customFirmwareLoad({target:{files:[file]}});
+  await upload(await archive({'unknown.bin':'x'}));
+  await upload(await release({'firmware.zip':inner,'manifest.json':'{}'}));
+  await upload(await archive({'firmware.zip':inner,'SHA256SUMS.txt':'0'.repeat(64)+'  firmware.zip'}));
+  assert.equal(alerts.length,3);
+  assert.match(alerts[2],/checksum mismatch/);
+  assert.equal(app.selected.device,null);
+  await upload(await release({'firmware.zip':inner}));
+  assert.equal(app.selected.device.type,'nrf52');
+  assert.deepEqual(await app.currentVersion.value.files[0].file.arrayBuffer(), await inner.arrayBuffer());
+});
+
+test('Heltec V4.2 release ZIP uses ESP32 only, update by default and explicit complete wipe', async () => {
+  const app = createSetup(structuredClone(config))();
+  const image = new Uint8Array(64); image[0]=0xe9; image[12]=9;
+  const parts = ['bootloader.bin','partitions.bin','firmware.bin'].map((path,i) => ({path,offset:[0,32768,65536][i]}));
+  const entries = {'manifest.json':JSON.stringify({name:'Heltec V4.2',builds:[{chipFamily:'ESP32-S3',parts}]}),
+    'bootloader.bin':image,'partitions.bin':new Uint8Array([0xaa,0x50]),'firmware.bin':image};
+  const file = process.env.HELTEC_ZIP ? new File([await readFile(process.env.HELTEC_ZIP)],'release.zip') : await release(entries);
+  globalThis.confirm = () => true;
+  globalThis.dfuBlob = null;
+  for(const erase of [false,true]) {
+    await app.customFirmwareLoad({target:{files:[file]}});
+    assert.equal(app.selected.device.type,'esp32');
+    assert.equal(app.selected.wipe,false);
+    app.selected.wipe = erase;
+    globalThis.writtenFlash = null;
+    await app.flashDevice();
+    assert.equal(globalThis.dfuBlob,null);
+    assert.equal(globalThis.writtenFlash.eraseAll,erase);
+    assert.deepEqual(globalThis.writtenFlash.fileArray.map(f=>f.address),erase ? [0,32768,65536] : [65536]);
+    await app.retry();
+  }
 });

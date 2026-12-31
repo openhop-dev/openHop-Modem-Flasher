@@ -20,12 +20,21 @@ Only published stable releases are selectable, with the newest eligible semantic
 - Flashes nRF52 devices with serial DFU packages.
 - Provides a serial console for supported devices.
 
+## Configure Wi-Fi over USB
+
+After a successful flash on a supported Wi-Fi model, press **RESET**, wait for the modem to boot, then click **Configure Modem**. Or use **Configure** on the home screen without flashing. Select the running modem’s USB serial port, not the bootloader. Close other serial tools first. Firmware identification uses the reported version suffix, not a physical board probe. Unknown, Ethernet-only and USB-only builds cannot enter the Wi-Fi form.
+
+Enter a 2.4 GHz network name and password. Set a TCP token in the main form: re-enter the existing one or generate and copy a new one before saving. A blank token disables TCP authentication. Hostname and TCP port are under **Advanced settings**. DHCP is selected on every new setup. Clear **Use DHCP** to enter IPv4, subnet mask, gateway and DNS on compatible firmware. Stock v1.6.0 only supports DHCP over USB: use its WebUI for manual addressing. The client probes GET_WIFI with ASCII `OHI1` and requires the same response suffix before sending USB command `0x63` (legacy settings including hostname followed by IPv4, gateway, mask, DNS1, DNS2 in network byte order). It never retries a static write as DHCP. Credentials go over USB, not to the Worker, and are not persisted in browser storage by the flasher.
+
+**Save & Connect** sends one settings frame. The modem restarts; a pending acknowledgement does not mean it joined Wi-Fi. The flasher attempts to reopen the same port and checks the reported network, address and TCP port. If USB re-enumerates, choose **Check connection** and select the same modem. This only checks status; it does not send credentials again. **Open WebUI** uses the reported IP and requires LAN access. On P4 Nano, disconnect Ethernet before booting to use Wi-Fi. The setup AP remains available as a recovery path.
+
 ## Configured modem variants
 
 - ESP32-P4 Nano
 - EtherMesh-1W
 - EtherMesh-Duo (v1.5.0 and newer)
 - Photon-1W XAIO ESP32 C6
+- GAT-IoT GAT562 30S T9 (v1.6.0 and newer)
 - Heltec T114
 - Heltec Tracker V2
 - Heltec V3
@@ -40,10 +49,14 @@ Only published stable releases are selectable, with the newest eligible semantic
 - RAK4631 USB
 - RAK4631 WisMesh Ethernet
 - RAK WisMesh Base/Rak3112
+- Seeed Wio Tracker L1 Pro (v1.6.0 and newer)
+- Seeed Wio Tracker L1 Pro 1W (v1.6.0 and newer)
 - Seeed XIAO ESP32S3 + Wio SX1262
 - Seeed XIAO nRF52 + Wio SX1262
 - UnitEng Station G2
 - UnitEng/BQ Voyage Station G3
+
+The GAT562 30S T9 and both Wio Tracker L1 Pro models use nRF52 serial DFU (`firmware.zip`) without Erase Device. Choose the exact Wio model: the standard and 1W radios require different power settings.
 
 ## Firmware source
 
@@ -88,14 +101,16 @@ Before detection, the Download menu does not offer an assumed P4 BIN. Complete p
 
 EtherMesh-1W and ESP32-P4 Nano require **v1.4.2 or newer** in release discovery, including cached and fallback lists. Earlier releases lack this metadata contract and are not offered for automatic P4 flashing. Other boards retain their own minimum releases.
 
-The API-outage fallback is `v1.5.0`, which includes all five configured P4 profiles. A modem source merge starts asset generation; it does not update existing release tags. Verify and merge the generated asset PR, publish the completed firmware release, then promote flasher support. Do not expose branch builds to work around missing releases. The versioned browser release-cache key prevents an earlier cached release list from hiding the new Duo immediately after this upgrade.
+The API-outage fallback is `v1.6.0`, which includes all five configured P4 profiles. A modem source merge starts asset generation; it does not update existing release tags. Verify and merge the generated asset PR, publish the completed firmware release, then promote flasher support. Do not expose branch builds to work around missing releases. The versioned browser release-cache key prevents an earlier cached release list from hiding the new v1.6.0 boards immediately after this upgrade.
 
 ### Custom ESP32-P4 firmware
 
-Custom uploads remain independent of release discovery. Ordinary non-P4 BIN and inner nRF52 DFU ZIP handling is unchanged. A custom P4 BIN needs its matching `firmware.json` sidecar:
+Custom uploads remain independent of release discovery. Select one openHop Modem release ZIP without extracting it. The flasher checks archive contents and supplied SHA-256 checksums before port selection. These checks detect inconsistent files, not publisher identity; use a trusted source. ESP32 ZIPs default to application-only updates. For a first install, explicitly enable **Erase Device**. Standard ESP32 packages use manifest offsets; P4 packages use the matching factory image at zero and still require connected silicon checks. Nordic packages are unwrapped to the application DFU ZIP.
+
+Alternatively, a standalone P4 BIN needs its matching `firmware.json` sidecar:
 
 1. Obtain and extract a trusted matching board/profile package; verify its provider's checksums.
-2. Choose **Custom Firmware**, selecting one BIN and its `firmware.json` together. Do not select the outer distribution ZIP.
+2. Choose **Custom Firmware**, selecting one BIN and its `firmware.json` together.
 3. Click **Flash**, select the device, and review the detected revision, physical-board target and install-mode confirmation. The hardware chip is detected; the physical board is your responsibility to confirm.
 4. A byte-for-byte factory match permits an explicitly confirmed full install at `0x0` (erases settings). A matching application permits only the checked firmware-only update described above. Renaming a P4 BIN does not change its identity or make it compatible.
 
@@ -123,7 +138,7 @@ Radio enablement and TCP ports are configured in the modem after flashing; RF1-o
 
 ### LilyGO T-Beam 1W
 
-This is a distinct device, not the T-Beam-S3 Supreme. It is available only when release discovery includes a published stable v1.4.0 or newer; older releases, branches and prereleases are not offered. If no eligible release is discovered, the device remains hidden. The v1.5.0 API-outage fallback satisfies this board's minimum as well.
+This is a distinct device, not the T-Beam-S3 Supreme. It is available only when release discovery includes a published stable v1.4.0 or newer; older releases, branches and prereleases are not offered. If no eligible release is discovered, the device remains hidden. The v1.6.0 API-outage fallback satisfies this board's minimum as well.
 
 - **Firmware-only update:** disable **Erase Device**, then use **Flash** to write `lilygo_tbeam_1w/firmware.bin` at `0x10000`.
 - **Initial install / full flash:** enable **Erase Device** to write the complete `lilygo_tbeam_1w/firmware.factory.bin` at `0x0`. This erases settings.
@@ -164,7 +179,7 @@ for file in js/*.js lib/dfu.js lib/overflow.vue.js lib/polyfill/serial.js; do no
 git diff --check
 ```
 
-Node tests execute real catalogue, routing, Vue selection and flash orchestration with network/hardware boundaries stubbed. They do not flash hardware. Python tests cover catalogue layouts, branding, safe controls and module wiring. When changing JavaScript, bump `openhop18` consistently in the entry, module imports and HTML/CSS URLs; an entry-only cache key does not invalidate its imports.
+Node tests execute real catalogue, routing, Vue selection and flash orchestration with network/hardware boundaries stubbed. They do not flash hardware. Python tests cover catalogue layouts, branding, safe controls and module wiring. When changing JavaScript, bump `openhop20` consistently in the entry, module imports and HTML/CSS URLs; an entry-only cache key does not invalidate its imports.
 
 For a static UI preview, run `python3 -m http.server 8000 --bind 127.0.0.1`. This server does **not** implement `/api/firmware-releases`: expect fallback versions and a handled HTTP 404. Use a separately authorized local Worker preview to exercise the real proxy. Firmware binaries still require browser CORS access to raw GitHub. Do not click Flash or Enter DFU mode during ordinary UI validation.
 
@@ -186,4 +201,4 @@ The server must serve `index.html` for application paths, without redirecting th
 
 Desktop Chrome/Edge with Web Serial remains the recommended path. Android Chromium with WebUSB can use the upstream polyfill for compatible USB CDC ACM devices, with a USB host/OTG connection and browser permission. This is not universal USB-serial driver support: proprietary bridges, USB interface claiming, OS restrictions and bootloader re-enumeration can prevent operation. Neither Android hardware flashing nor device compatibility has been established by the automated tests. Firefox/Safari and iOS are not implied to be supported.
 
-For nRF52, select the inner DFU `firmware.zip` (not an outer distribution archive). Enter DFU by 1200-baud touch or double-tap RESET, then choose the newly enumerated bootloader port when flashing. No erase control is offered without a configured erase package. Custom `-merged.bin` uploads use address zero and warn that flash will be erased; ordinary BIN uploads use `0x10000` without full erase. The configured ESP32 initial-install path defaults **Erase Device** on; disable it only when an update-only operation is intended.
+For nRF52, select the release ZIP or the inner DFU `firmware.zip`. Enter DFU by 1200-baud touch or double-tap RESET, then choose the newly enumerated bootloader port when flashing. No erase control is offered without a configured erase package. Custom `-merged.bin` uploads use address zero and warn that flash will be erased; ordinary BIN uploads use `0x10000` without full erase. The configured ESP32 initial-install path defaults **Erase Device** on; disable it only when an update-only operation is intended.

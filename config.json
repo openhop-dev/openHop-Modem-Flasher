@@ -5,7 +5,7 @@
 		"tagPattern": "^v(?!1\\.0\\.0$)[1-9][0-9]*\\.[0-9]+\\.[0-9]+$",
 		"releaseBaseUrl": "https://github.com/openhop-dev/openhop_modem/releases/tag/",
 		"fallbackTags": [
-			"v1.5.0"
+			"v1.6.0"
 		]
 	},
 	"role": {
@@ -17,9 +17,13 @@
 	},
 	"notice": {
 		"esp32Flashing": "Use Flash with Erase Device disabled for firmware-only updates. Erase Device flashes the complete factory image and erases settings. Attach a suitable antenna before powering the device and transmitting.",
+		"wioTrackerFlashing": "Use only with ${name}. Standard and 1W models use different radio power settings. Use Flash to install the firmware DFU package. Attach a suitable antenna before powering the device and transmitting.",
 		"nrf52Flashing": "Use Flash to install the firmware DFU package. Attach a suitable antenna before powering the device and transmitting."
 	},
 	"maker": {
+		"gatiot": {
+			"name": "GAT-IoT"
+		},
 		"generic": {
 			"name": "Generic"
 		},
@@ -307,6 +311,34 @@
 				}
 			],
 			"image": "/img/station_g3.svg"
+		},
+		{
+			"maker": "gatiot",
+			"class": "openhop",
+			"name": "GAT562 30S T9",
+			"icon": "/img/gatiot_gat562_30s.svg",
+			"type": "nrf52",
+			"firmware": [
+				{
+					"role": "openHopModem",
+					"minimumRelease": "v1.6.0",
+					"version": {
+						"main": {
+							"notes": "Install the serial DFU package for GAT562 30S T9.",
+							"files": [
+								{
+									"type": "flash",
+									"name": "gat562_30s_t9/firmware.zip",
+									"title": "gat562_30s_t9/firmware.zip"
+								}
+							]
+						}
+					},
+					"notice": "nrf52Flashing"
+				}
+			],
+			"image": "/img/gatiot_gat562_30s.svg",
+			"slug": "gat562-30s-t9"
 		},
 		{
 			"maker": "heltec",
@@ -853,6 +885,62 @@
 				}
 			],
 			"tooltip": "<img class='device' src='/img/rak_4631.svg'>"
+		},
+		{
+			"maker": "seeed",
+			"class": "openhop",
+			"name": "Seeed Wio Tracker L1 Pro",
+			"icon": "/img/wio_tracker_l1.svg",
+			"type": "nrf52",
+			"firmware": [
+				{
+					"role": "openHopModem",
+					"minimumRelease": "v1.6.0",
+					"version": {
+						"main": {
+							"notes": "Install the serial DFU package for Seeed Wio Tracker L1 Pro.",
+							"files": [
+								{
+									"type": "flash",
+									"name": "wio_tracker_l1_pro/firmware.zip",
+									"title": "wio_tracker_l1_pro/firmware.zip"
+								}
+							]
+						}
+					},
+					"notice": "wioTrackerFlashing"
+				}
+			],
+			"image": "/img/wio_tracker_l1.svg",
+			"slug": "wio-tracker-l1-pro"
+		},
+		{
+			"maker": "seeed",
+			"class": "openhop",
+			"name": "Seeed Wio Tracker L1 Pro 1W",
+			"icon": "/img/wio_tracker_l1.svg",
+			"type": "nrf52",
+			"firmware": [
+				{
+					"role": "openHopModem",
+					"minimumRelease": "v1.6.0",
+					"version": {
+						"main": {
+							"notes": "Install the serial DFU package for Seeed Wio Tracker L1 Pro 1W.",
+							"files": [
+								{
+									"type": "flash",
+									"name": "wio_tracker_l1_pro_1w/firmware.zip",
+									"title": "wio_tracker_l1_pro_1w/firmware.zip"
+								}
+							]
+						}
+					},
+					"notice": "wioTrackerFlashing"
+				}
+			],
+			"image": "/img/wio_tracker_l1.svg",
+			"slug": "wio-tracker-l1-pro-1w"
 		},
 		{
 			"maker": "seeed",

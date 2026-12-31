@@ -1,12 +1,15 @@
-import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop18';
-import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop18';
-import { SerialConsole } from '/lib/console.js?v=openhop18';
-import { commandReference } from './commands.js?v=openhop18';
-import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop18';
-import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop18';
-import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop18';
-import { serialAPI, serialSupported } from './serial.js?v=openhop18';
-import { isIframe, logoFile } from './site.js?v=openhop18';
+import { createConfigurator, wifiTarget } from './configure.js?v=openhop20';
+import { openModem, encodeSettings } from './modem-usb.js?v=openhop20';
+import { inspectZip } from './packages.js?v=openhop20';
+import { reactive, ref, shallowRef, nextTick, watch, computed } from '/lib/vue.prod.min.js?v=openhop20';
+import { selectP4Profile, loadP4Bundle, loadCustomP4Bundle } from './p4.js?v=openhop20';
+import { SerialConsole } from '/lib/console.js?v=openhop20';
+import { commandReference } from './commands.js?v=openhop20';
+import { firmwareClasses, defaultFirmwareVersion, compareDevices, hasVersions, roleValue, renderNotice, formatChangeLog, firmwareUrl } from './catalog.js?v=openhop20';
+import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFiles, releaseFlasher } from './flash.js?v=openhop20';
+import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js?v=openhop20';
+import { serialAPI, serialSupported } from './serial.js?v=openhop20';
+import { isIframe, logoFile } from './site.js?v=openhop20';
 
 const WEB_SERIAL_UNSUPPORTED = "Your browser doesn't support Web Serial API. Please use Chrome or Edge on Desktop";
 
@@ -51,6 +54,19 @@ export function createSetup(config) {
       content: '',
       edit: '',
     });
+
+    const targetFor = version => wifiTarget(version?.environment ?? version?.files?.[0]?.name?.split('/')[0]);
+    const names = new Map((config.device ?? []).map(device => [
+      targetFor(Object.values(device.firmware?.[0]?.version ?? {})[0]), device.name,
+    ]));
+    const setupUSB = createConfigurator({serial:serialAPI,open:openModem,validate:encodeSettings,reactive,names});
+    const usb = setupUSB.state;
+    function configureModem() {
+      if(!serialSupported || serialCon.opened || flashing.busy || usb.step) return;
+      if(flashing.active && (flashing.error || flashing.phase !== 'complete' || !flashing.wifiTarget)) return;
+      return setupUSB.start(flashing.active ? flashing.wifiTarget : null);
+    }
+    window.addEventListener('pagehide', () => { if(usb.step) setupUSB.finish(); });
 
     window.app = { selected, flashing, serialCon };
 
@@ -170,7 +186,7 @@ export function createSetup(config) {
     };
 
     window.addEventListener('popstate', () => {
-      if(flashing.busy) {
+      if(flashing.busy || usb.step) {
         setLocation(currentPath.value, true);
         return;
       }
@@ -238,21 +254,43 @@ export function createSetup(config) {
       flashing.dfuComplete = true;
     };
 
-    const customFirmwareLoad = (ev) => {
-      if(flashing.active) return;
+    let uploadGeneration = 0;
+    const customFirmwareLoad = async (ev) => {
+      if(flashing.active || flashing.busy) return;
+      const generation = ++uploadGeneration;
       const files = Array.from(ev.target.files);
       if(!files.length) return;
-      const binaries = files.filter(file => file.name.endsWith('.bin') || file.name.endsWith('.zip'));
+      ev.target.value = '';
+      if(files.length === 1 && /\.zip$/i.test(files[0].name)) {
+        const previous = selected.device;
+        let bundle;
+        try { bundle = await inspectZip(files[0]); }
+        catch(error) {
+          if(generation === uploadGeneration && previous === selected.device) alert(`Firmware ZIP rejected: ${error.message}`);
+          return;
+        }
+        if(generation !== uploadGeneration || previous !== selected.device || flashing.active || flashing.busy || usb.step) return;
+        const name = files[0].name;
+        selected.device = {name:bundle.board || 'Custom device', type:bundle.type};
+        selected.wipe = false;
+        selected.firmware = {
+          icon:'unknown_document', title:name,
+          version:{[name]:{customFile:true, customMetadata:bundle.metadata, archiveChip:bundle.chip, environment:bundle.environment, files:bundle.files}},
+        };
+        selected.version = name;
+        return;
+      }
+      const binaries = files.filter(file => file.name.endsWith('.bin'));
       const metadata = files.find(file => file.name === 'firmware.json');
       if(binaries.length !== 1 || files.length !== 1 + Number(Boolean(metadata)) || (metadata && !binaries[0].name.endsWith('.bin'))) {
-        alert('Select one BIN plus its matching firmware.json, or one inner nRF52 DFU ZIP.');
+        alert('Select one firmware ZIP or one BIN with optional matching firmware.json.');
         return;
       }
       const file = binaries[0];
       selected.wipe = false;
       selected.device = {
         name: 'Custom device',
-        type: file.name.endsWith('.bin') ? 'esp32' : 'nrf52',
+        type: 'esp32',
       };
 
       if(isMergedImage(file.name) && !metadata) {
@@ -306,12 +344,14 @@ export function createSetup(config) {
     };
 
     const flashDevice = async () => {
-      if(flashing.busy || flashing.active) return;
+      if(flashing.busy || flashing.active || usb.step) return;
       // Resolve every hardware input now, never from mutable selection after an await.
       const esp32 = selected.device.type === 'esp32';
       const wipe = selected.wipe;
       const custom = esp32 && currentVersion.value.customFile;
       const customMetadata = currentVersion.value.customMetadata;
+      const archiveChip = currentVersion.value.archiveChip;
+      flashing.wifiTarget = esp32 ? targetFor(currentVersion.value) : null;
       const boardName = selected.device.name;
       const policy = selected.firmware.silicon;
       // Capture every alternative URL now; detection must never re-read UI/config state.
@@ -352,6 +392,13 @@ export function createSetup(config) {
             onProgress,
             onLoader: (loader) => { flashing.instance = loader },
             resolvePlan: async loader => {
+              if(archiveChip && loader.chip?.CHIP_NAME !== archiveChip) {
+                throw new Error(`This ZIP requires ${archiveChip}. No flash was written.`);
+              }
+              if(archiveChip && archiveChip !== 'ESP32-P4' &&
+                !confirm(`${boardName} (${archiveChip})\nConfirm the connected board. ${wipe ? 'Full install erases all settings.' : 'Application update only.'}`)) {
+                throw new Error('Custom installation cancelled. No flash was written.');
+              }
               if(!silicon && !custom) {
                 if(loader.chip?.CHIP_NAME === 'ESP32-P4') throw new Error('The selected board has no P4 compatibility contract. Select the matching P4 board. No flash was written.');
                 return {images:data,eraseAll:wipe};
@@ -392,6 +439,7 @@ export function createSetup(config) {
           const dfu = flashing.instance = new Dfu(port);
           await flashNrf52(dfu, data[0].data, onProgress);
         }
+        flashing.phase = 'complete';
       }
       catch(e) {
         // Cancelling the chooser is not a failed flash; no port was opened yet.
@@ -415,7 +463,7 @@ export function createSetup(config) {
         displayWelcomeBanner.value = false;
       },
       snackbar,
-      selected, flashing, eraser, serialCon,
+      selected, flashing, eraser, serialCon, setupUSB, usb, configureModem,
       deviceFilterText, hoveredDevice, devices, deviceFirmwareByClass,
       currentVersion, hasFlashWipe, notice, downloads, fwValue, formatChangeLog,
       selectFirmware, stepBack, retry, close,
